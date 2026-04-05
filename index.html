@@ -1,101 +1,229 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>My IP Address</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: linear-gradient(135deg, #4facfe, #00f2fe);
-      height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: white;
-    }
-    .card {
-      background: rgba(255,255,255,0.15);
-      padding: 40px;
-      border-radius: 20px;
-      backdrop-filter: blur(10px);
-      text-align: center;
-      box-shadow: 0 8px 30px rgba(0,0,0,0.2);
-    }
-    h1 {
-      margin-bottom: 10px;
-    }
-    #ip {
-      font-size: 28px;
-      font-weight: bold;
-      margin-top: 10px;
-    }
-    .small {
-      opacity: 0.8;
-      font-size: 14px;
-      margin-top: 10px;
-    }
-  </style>
+<meta charset="UTF-8">
+<title>Network Island</title>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto; }
+
+body{
+  height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:#0b0f1a;
+}
+
+/* Island (collapsed) */
+.island{
+  background:rgba(255,255,255,0.08);
+  backdrop-filter:blur(20px);
+  border-radius:40px;
+  padding:12px 22px;
+  color:#fff;
+  cursor:pointer;
+  transition:0.5s cubic-bezier(.68,-0.6,.32,1.6);
+  box-shadow:0 10px 40px rgba(0,0,0,0.6);
+  min-width:160px;
+  text-align:center;
+  position:relative;
+}
+
+/* Glow */
+.island::before{
+  content:"";
+  position:absolute;
+  inset:-2px;
+  border-radius:40px;
+  background:linear-gradient(120deg,#4facfe,#00f2fe,#5f72ff,#4facfe);
+  background-size:300%;
+  animation:glow 6s infinite;
+  z-index:-1;
+  filter:blur(10px);
+  opacity:0.5;
+}
+
+@keyframes glow{
+  0%{background-position:0%}
+  50%{background-position:100%}
+  100%{background-position:0%}
+}
+
+/* Expanded */
+.island.expanded{
+  border-radius:28px;
+  padding:25px;
+  width:320px;
+}
+
+/* IP shimmer */
+.ip{
+  font-size:18px;
+  font-weight:600;
+  background:linear-gradient(90deg,#fff,#00f2fe,#fff);
+  background-size:200%;
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  animation:shimmer 3s infinite;
+}
+
+@keyframes shimmer{
+  0%{background-position:-200%}
+  100%{background-position:200%}
+}
+
+.details{
+  margin-top:15px;
+  opacity:0;
+  max-height:0;
+  overflow:hidden;
+  transition:0.4s ease;
+}
+
+.island.expanded .details{
+  opacity:1;
+  max-height:500px;
+}
+
+.info{
+  font-size:14px;
+  margin:6px 0;
+  opacity:0.85;
+}
+
+/* Risk badge */
+.risk{
+  margin-top:10px;
+  padding:6px 12px;
+  border-radius:20px;
+  display:inline-block;
+  font-size:12px;
+}
+
+.low{ background:#16a34a; }
+.medium{ background:#eab308; }
+.high{ background:#dc2626; }
+
+/* Toast */
+.toast{
+  position:fixed;
+  bottom:20px;
+  background:rgba(0,0,0,0.7);
+  color:#fff;
+  padding:10px 16px;
+  border-radius:20px;
+  opacity:0;
+  transform:translateY(20px);
+  transition:0.3s;
+}
+.toast.show{ opacity:1; transform:translateY(0); }
+
+</style>
 </head>
+
 <body>
 
-<div class="card">
-  <h1>Your IP Address</h1>
-  <div id="ip">Loading...</div>
-  <div class="small" id="source"></div>
+<div class="island" id="island" onclick="toggle()">
+  <div class="ip" id="ip">Loading...</div>
+
+  <div class="details" id="details">
+    <div class="info" id="location"></div>
+    <div class="info" id="isp"></div>
+    <div class="info" id="asn"></div>
+    <div class="info" id="proxy"></div>
+    <div id="riskBox"></div>
+  </div>
 </div>
 
+<div class="toast" id="toast">Copied</div>
+
 <script>
-  const apis = [
-    {
-      url: "https://api.ipify.org?format=json",
-      parse: data => data.ip,
-      name: "ipify"
-    },
-    {
-      url: "https://api64.ipify.org?format=json",
-      parse: data => data.ip,
-      name: "ipify (IPv6)"
-    },
-    {
-      url: "https://ipapi.co/json/",
-      parse: data => data.ip,
-      name: "ipapi"
-    },
-    {
-      url: "https://ipwho.is/",
-      parse: data => data.ip,
-      name: "ipwhois"
-    }
-  ];
+let dataStore = {};
 
-  const ipElement = document.getElementById("ip");
-  const sourceElement = document.getElementById("source");
+/* STEP 1: FAST IP */
+fetch("https://api.ipify.org?format=json")
+  .then(r=>r.json())
+  .then(d=>{
+    ip.textContent = d.ip;
+    dataStore.ip = d.ip;
 
-  async function getIP() {
-    for (let api of apis) {
-      try {
-        const res = await fetch(api.url);
-        if (!res.ok) throw new Error("Failed");
+    loadExtra(d.ip); // step 2 trigger
+  });
 
-        const data = await res.json();
-        const ip = api.parse(data);
+/* STEP 2: EXTRA INFO */
+async function loadExtra(ipAddr){
 
-        if (ip) {
-          ipElement.textContent = ip;
-          sourceElement.textContent = "Source: " + api.name;
-          return;
-        }
-      } catch (err) {
-        console.log("API failed:", api.name);
-      }
-    }
+  try{
+    const geo = await fetch("https://ipapi.co/"+ipAddr+"/json/").then(r=>r.json());
 
-    ipElement.textContent = "Unable to fetch IP 😢";
-    sourceElement.textContent = "";
-  }
+    dataStore.city = geo.city;
+    dataStore.country = geo.country_name;
+    dataStore.isp = geo.org;
+    dataStore.asn = geo.asn;
 
-  getIP();
+    location.textContent = geo.city + ", " + geo.country_name;
+    isp.textContent = geo.org || "";
+    asn.textContent = geo.asn ? "ASN: " + geo.asn : "";
+
+  }catch{}
+
+  try{
+    const sec = await fetch("https://ipwho.is/"+ipAddr).then(r=>r.json());
+
+    const proxy = sec.security?.proxy;
+    const score = calcScore(proxy, sec.connection?.isp);
+
+    proxyEl = proxy ? "Proxy/VPN detected" : "No proxy detected";
+    document.getElementById("proxy").textContent = proxyEl;
+
+    showRisk(score);
+
+  }catch{}
+}
+
+/* Fake fraud score (heuristic) */
+function calcScore(proxy, isp){
+  let score = 10;
+
+  if(proxy) score += 60;
+  if(isp && isp.toLowerCase().includes("hosting")) score += 20;
+
+  return Math.min(score, 95);
+}
+
+function showRisk(score){
+  let level = "low";
+
+  if(score > 70) level="high";
+  else if(score > 40) level="medium";
+
+  const box = document.getElementById("riskBox");
+
+  box.innerHTML = `
+    <div class="risk ${level}">
+      Risk: ${score}% (${level.toUpperCase()})
+    </div>
+  `;
+}
+
+/* Toggle expand + copy */
+function toggle(){
+  island.classList.toggle("expanded");
+
+  const text = `
+IP: ${dataStore.ip || ""}
+Location: ${dataStore.city || ""}, ${dataStore.country || ""}
+ISP: ${dataStore.isp || ""}
+ASN: ${dataStore.asn || ""}
+  `.trim();
+
+  navigator.clipboard.writeText(text);
+
+  toast.classList.add("show");
+  setTimeout(()=>toast.classList.remove("show"),1500);
+}
+
 </script>
 
 </body>
