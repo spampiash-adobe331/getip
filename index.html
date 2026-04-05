@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>My IP Address</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #4facfe, #00f2fe);
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+    }
+    .card {
+      background: rgba(255,255,255,0.15);
+      padding: 40px;
+      border-radius: 20px;
+      backdrop-filter: blur(10px);
+      text-align: center;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+    }
+    h1 {
+      margin-bottom: 10px;
+    }
+    #ip {
+      font-size: 28px;
+      font-weight: bold;
+      margin-top: 10px;
+    }
+    .small {
+      opacity: 0.8;
+      font-size: 14px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h1>Your IP Address</h1>
+  <div id="ip">Loading...</div>
+  <div class="small" id="source"></div>
+</div>
+
+<script>
+  const apis = [
+    {
+      url: "https://api.ipify.org?format=json",
+      parse: data => data.ip,
+      name: "ipify"
+    },
+    {
+      url: "https://api64.ipify.org?format=json",
+      parse: data => data.ip,
+      name: "ipify (IPv6)"
+    },
+    {
+      url: "https://ipapi.co/json/",
+      parse: data => data.ip,
+      name: "ipapi"
+    },
+    {
+      url: "https://ipwho.is/",
+      parse: data => data.ip,
+      name: "ipwhois"
+    }
+  ];
+
+  const ipElement = document.getElementById("ip");
+  const sourceElement = document.getElementById("source");
+
+  async function getIP() {
+    for (let api of apis) {
+      try {
+        const res = await fetch(api.url);
+        if (!res.ok) throw new Error("Failed");
+
+        const data = await res.json();
+        const ip = api.parse(data);
+
+        if (ip) {
+          ipElement.textContent = ip;
+          sourceElement.textContent = "Source: " + api.name;
+          return;
+        }
+      } catch (err) {
+        console.log("API failed:", api.name);
+      }
+    }
+
+    ipElement.textContent = "Unable to fetch IP 😢";
+    sourceElement.textContent = "";
+  }
+
+  getIP();
+</script>
+
+</body>
+</html>
